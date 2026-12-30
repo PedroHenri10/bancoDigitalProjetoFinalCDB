@@ -62,6 +62,10 @@ public class ContaService {
         return contaRepository.findAll();
     }
 
+    public List<Conta> listarContasDoCliente(Long clienteId) {
+        return contaRepository.findByClienteId(clienteId);
+    }
+
     public Conta obterDadosConta(Long id) {
         return buscarContaPorId(id);
     }
