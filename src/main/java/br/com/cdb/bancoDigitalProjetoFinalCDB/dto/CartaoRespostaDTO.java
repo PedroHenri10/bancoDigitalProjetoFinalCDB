@@ -14,20 +14,20 @@ public record CartaoRespostaDTO(
         TipoCartao tipo,
         StatusCartao status,
         Long numeroConta,
-        double faturaAtual,
+        BigDecimal faturaAtual,
         BigDecimal limiteCredito,
-        int limiteDiario,
-        double gastosMensais,
-        double taxaUtilizacao,
-        double valorGastoHoje,
+        BigDecimal limiteDiario,
+        BigDecimal gastosMensais,
+        BigDecimal taxaUtilizacao,
+        BigDecimal valorGastoHoje,
         LocalDate dataUltimoGasto
 ) {
     public static CartaoRespostaDTO de(Cartao cartao) {
         BigDecimal limiteCredito = null;
-        int limiteDiario = 0;
-        double gastosMensais = 0;
-        double taxaUtilizacao = 0;
-        double valorGastoHoje = 0;
+        BigDecimal limiteDiario = null;
+        BigDecimal gastosMensais = null;
+        BigDecimal taxaUtilizacao = null;
+        BigDecimal valorGastoHoje = null;
         LocalDate dataUltimoGasto = null;
 
         if (cartao instanceof CartaoCredito credito) {

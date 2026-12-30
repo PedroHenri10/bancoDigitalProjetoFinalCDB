@@ -8,6 +8,7 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.ContaCorrente;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.ContaPoupanca;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.security.AutorizacaoTitularService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.service.ContaService;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.ValorOperacaoRequestDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import java.math.BigDecimal;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/contas")
@@ -28,7 +31,7 @@ public class ContaController {
     private AutorizacaoTitularService autorizacao;
 
     @PostMapping("/corrente")
-    public ResponseEntity<ContaRespostaDTO> criarContaCorrente(@RequestBody ContaCriacaoDTO request,
+    public ResponseEntity<ContaRespostaDTO> criarContaCorrente(@Valid @RequestBody ContaCriacaoDTO request,
                                                                 @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirCliente(request.clienteId(), usuario.getUsername());
         ContaCorrente conta = new ContaCorrente();
@@ -37,7 +40,7 @@ public class ContaController {
     }
 
     @PostMapping("/poupanca")
-    public ResponseEntity<ContaRespostaDTO> criarContaPoupanca(@RequestBody ContaCriacaoDTO request,
+    public ResponseEntity<ContaRespostaDTO> criarContaPoupanca(@Valid @RequestBody ContaCriacaoDTO request,
                                                                 @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirCliente(request.clienteId(), usuario.getUsername());
         ContaPoupanca conta = new ContaPoupanca();
@@ -67,24 +70,24 @@ public class ContaController {
     }
 
     @GetMapping("/{id}/saldo")
-    public ResponseEntity<Double> consultarSaldo(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario) {
+    public ResponseEntity<BigDecimal> consultarSaldo(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirConta(id, usuario.getUsername());
         return ResponseEntity.ok(contaService.consultarSaldo(id));
     }
 
     @PostMapping("/{id}/deposito")
-    public ResponseEntity<Void> depositar(@PathVariable Long id, @RequestParam double valor,
+    public ResponseEntity<Void> depositar(@PathVariable Long id, @Valid @RequestBody ValorOperacaoRequestDTO request,
                                           @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirConta(id, usuario.getUsername());
-        contaService.realizarDeposito(id, valor);
+        contaService.realizarDeposito(id, request.valor());
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/{id}/saque")
-    public ResponseEntity<Void> sacar(@PathVariable Long id, @RequestParam double valor,
+    public ResponseEntity<Void> sacar(@PathVariable Long id, @Valid @RequestBody ValorOperacaoRequestDTO request,
                                       @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirConta(id, usuario.getUsername());
-        contaService.realizarSaque(id, valor);
+        contaService.realizarSaque(id, request.valor());
         return ResponseEntity.ok().build();
     }
 

@@ -11,9 +11,11 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.OperacaoNaoPermitidaExce
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.SeguroNaoEncontradoException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.CartaoRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.SeguroRepository;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.util.Money;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -36,9 +38,9 @@ public class SeguroService {
         }
 
         TipoCliente tipoCliente = cartaoCredito.getCliente().getTipoCliente();
-        double valorSeguro = switch (tipoCliente) {
-            case PREMIUM -> 0.0;
-            case SUPER, COMUM -> 50.0;
+        BigDecimal valorSeguro = switch (tipoCliente) {
+            case PREMIUM -> Money.ZERO;
+            case SUPER, COMUM -> new BigDecimal("50.00");
         };
 
         Seguro seguro = new Seguro();

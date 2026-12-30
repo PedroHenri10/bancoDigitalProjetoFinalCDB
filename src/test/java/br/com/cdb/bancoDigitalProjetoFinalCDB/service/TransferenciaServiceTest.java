@@ -1,6 +1,7 @@
 package br.com.cdb.bancoDigitalProjetoFinalCDB.service;
 
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.TransferenciaInvalidaException;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.DadosInvalidosException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.TransferenciaRepository;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class TransferenciaServiceTest {
     @Test
     void rejectsInvalidAmountsBeforeLoadingOrChangingAccounts() {
         Stream.of(null, BigDecimal.ZERO, new BigDecimal("-1"), new BigDecimal("1E1000"), new BigDecimal("1E-1000"))
-                .forEach(valor -> assertThrows(TransferenciaInvalidaException.class,
+                .forEach(valor -> assertThrows(DadosInvalidosException.class,
                         () -> transferenciaService.realizarTransferenciaPix(1L, 2L, valor, "teste")));
 
         verifyNoInteractions(contaRepository, transferenciaRepository);

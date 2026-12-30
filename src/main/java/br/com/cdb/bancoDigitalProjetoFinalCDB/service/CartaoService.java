@@ -11,13 +11,18 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TipoCartao;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TipoCliente;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TiposSeguro;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.CartaoNaoEncontradoException;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.ContaNaoEncontradaException;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.DadosInvalidosException;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.LimiteCartaoExcedidoException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.OperacaoNaoPermitidaException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.SaldoInsuficienteException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.CartaoRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.SeguroRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.util.Money;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
  
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -39,16 +44,23 @@ public class CartaoService {
     @Autowired
     private SeguroRepository seguroRepository;
 
+    @Autowired
+    private ContaService contaService;
+
+    @Transactional
     public CartaoCredito criarCartaoCredito(CartaoCredito cartaoRequest) {
         validarSenha(cartaoRequest.getSenha());
 
+        if (cartaoRequest.getConta() == null) {
+            throw new DadosInvalidosException("Conta do cartão é obrigatória.");
+        }
         Long numeroConta = cartaoRequest.getConta().getNumeroConta();
 
-        Conta contaCompleta = contaRepository.findById(numeroConta)
-                .orElseThrow(() -> new RuntimeException("Conta com número " + numeroConta + " não encontrada."));
+        Conta contaCompleta = contaRepository.findByIdForUpdate(numeroConta)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta com número " + numeroConta + " não encontrada."));
 
         if (contaCompleta.getCliente() == null) {
-            throw new IllegalStateException("A conta " + numeroConta + " não possui um cliente associado.");
+            throw new OperacaoNaoPermitidaException("A conta " + numeroConta + " não possui um cliente associado.");
         }
 
         cartaoRequest.setConta(contaCompleta);
@@ -59,7 +71,7 @@ public class CartaoService {
 
         cartaoRequest.setTipo(CREDITO);
         cartaoRequest.setStatus(StatusCartao.INATIVO);
-        cartaoRequest.setFaturaAtual(0.0);
+        cartaoRequest.setFaturaAtual(Money.ZERO);
         cartaoRequest.setLimiteCredito(definirLimiteInicial(contaCompleta.getCliente().getTipoCliente()));
 
         CartaoCredito salvo = cartaoRepository.save(cartaoRequest);
@@ -68,25 +80,25 @@ public class CartaoService {
     }
 
 
-    public CartaoCredito adicionarGasto(Long id, double valor) {
-        CartaoCredito cartao = (CartaoCredito) buscarCartaoPorId(id);
+    @Transactional(noRollbackFor = LimiteCartaoExcedidoException.class)
+    public CartaoCredito adicionarGasto(Long id, BigDecimal valor) {
+        BigDecimal valorGasto = Money.positive(valor, "Valor da compra");
+        CartaoCredito cartao = cartaoCreditoParaAtualizacao(id);
  
-        if (!cartao.getStatus().equals(StatusCartao.ATIVO)) {
+        if (cartao.getStatus() != StatusCartao.ATIVO) {
             throw new OperacaoNaoPermitidaException("Cartão inativo.");
         }
  
-        double limite = cartao.getLimiteCredito().doubleValue();
-        double faturaAtual = cartao.getFaturaAtual();
-        double novoTotal = faturaAtual + valor;
+        BigDecimal novoTotal = Money.normalize(cartao.getFaturaAtual().add(valorGasto), "Fatura");
  
-        if (novoTotal > limite) {
+        if (novoTotal.compareTo(cartao.getLimiteCredito()) > 0) {
             cartao.setStatus(StatusCartao.BLOQUEADO);
             cartaoRepository.save(cartao);
-            throw new OperacaoNaoPermitidaException("Limite excedido. Cartão bloqueado automaticamente.");
+            throw new LimiteCartaoExcedidoException("Limite excedido. Cartão bloqueado automaticamente.");
         }
  
         cartao.setFaturaAtual(novoTotal);
-        cartao.setGastosMensais(cartao.getGastosMensais() + valor);
+        cartao.setGastosMensais(Money.normalize(cartao.getGastosMensais().add(valorGasto), "Gastos mensais"));
  
         return cartaoRepository.save(cartao);
     }
@@ -95,48 +107,68 @@ public class CartaoService {
         CartaoCredito cartao = (CartaoCredito) buscarCartaoPorId(id);
         return "Fatura atual: R$ " + cartao.getFaturaAtual() +
                " | Limite total: R$ " + cartao.getLimiteCredito() +
-               " | Saldo disponível: R$ " + (cartao.getLimiteCredito().doubleValue() - cartao.getFaturaAtual()) +
+               " | Saldo disponível: R$ " + cartao.getLimiteCredito().subtract(cartao.getFaturaAtual()) +
                " | Taxa de utilização: R$ " + cartao.getTaxaUtilizacao();
     }
  
+    @Transactional
     public CartaoCredito realizarPagamentoFatura(Long id) {
-        CartaoCredito cartao = (CartaoCredito) buscarCartaoPorId(id);
-        Conta conta = cartao.getConta();
-        if (conta.getSaldo() < cartao.getFaturaAtual()) throw new SaldoInsuficienteException("Saldo insuficiente.");
-        conta.setSaldo(conta.getSaldo() - cartao.getFaturaAtual());
-        cartao.setFaturaAtual(0.0);
-        cartao.setGastosMensais(0.0);
+        CartaoCredito cartao = cartaoCreditoParaAtualizacao(id);
+        if (cartao.getFaturaAtual().signum() <= 0) {
+            throw new DadosInvalidosException("Não há fatura pendente para pagamento.");
+        }
+        Conta conta = contaParaAtualizacao(cartao.getConta().getNumeroConta());
+        if (conta.getSaldo().compareTo(cartao.getFaturaAtual()) < 0) {
+            throw new SaldoInsuficienteException("Saldo insuficiente.");
+        }
+        conta.setSaldo(Money.normalize(conta.getSaldo().subtract(cartao.getFaturaAtual()), "Saldo"));
+        cartao.setFaturaAtual(Money.ZERO);
+        cartao.setGastosMensais(Money.ZERO);
+        contaRepository.save(conta);
+        contaService.atualizarCategoriaCliente(conta.getCliente());
         return cartaoRepository.save(cartao);
     }
  
+    @Transactional
     public CartaoCredito fecharFaturaComTaxa(Long id) {
-        CartaoCredito cartao = (CartaoCredito) buscarCartaoPorId(id);
-        double gasto = cartao.getFaturaAtual();
-        double limite = cartao.getLimiteCredito().doubleValue();
-        if (gasto >= limite * 0.8) {
-            double taxa = gasto * 0.05;
+        CartaoCredito cartao = cartaoCreditoParaAtualizacao(id);
+        if (cartao.getFaturaAtual().signum() <= 0) {
+            throw new DadosInvalidosException("Não há fatura pendente para fechamento.");
+        }
+        BigDecimal limiteTaxa = cartao.getLimiteCredito().multiply(new BigDecimal("0.8"));
+        if (cartao.getFaturaAtual().compareTo(limiteTaxa) >= 0) {
+            BigDecimal taxa = Money.normalize(cartao.getFaturaAtual().multiply(new BigDecimal("0.05")), "Taxa");
             cartao.setTaxaUtilizacao(taxa);
-            cartao.setFaturaAtual(gasto + taxa);
+            cartao.setFaturaAtual(Money.normalize(cartao.getFaturaAtual().add(taxa), "Fatura"));
         }
         return cartaoRepository.save(cartao);
     }
     
+    @Transactional
     public CartaoCredito ajustarLimiteCredito(Long id, BigDecimal novoLimite) {
-        CartaoCredito cartao = (CartaoCredito) buscarCartaoPorId(id);
-        cartao.setLimiteCredito(novoLimite);
+        BigDecimal limite = Money.positive(novoLimite, "Limite de crédito");
+        CartaoCredito cartao = cartaoCreditoParaAtualizacao(id);
+        if (limite.compareTo(cartao.getFaturaAtual()) < 0) {
+            throw new DadosInvalidosException("O limite não pode ficar abaixo da fatura atual.");
+        }
+        cartao.setLimiteCredito(limite);
         return cartaoRepository.save(cartao);
     }
 
+    @Transactional
     public CartaoDebito criarCartaoDebito(CartaoDebito cartaoRequest) {
         validarSenha(cartaoRequest.getSenha());
 
+        if (cartaoRequest.getConta() == null) {
+            throw new DadosInvalidosException("Conta do cartão é obrigatória.");
+        }
         Long numeroConta = cartaoRequest.getConta().getNumeroConta();
 
-        Conta contaCompleta = contaRepository.findById(numeroConta)
-                .orElseThrow(() -> new RuntimeException("Conta com número " + numeroConta + " não encontrada."));
+        Conta contaCompleta = contaRepository.findByIdForUpdate(numeroConta)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta com número " + numeroConta + " não encontrada."));
 
         if (contaCompleta.getCliente() == null) {
-            throw new IllegalStateException("A conta " + numeroConta + " não possui um cliente associado.");
+            throw new OperacaoNaoPermitidaException("A conta " + numeroConta + " não possui um cliente associado.");
         }
 
         boolean existe = cartaoRepository.existsByConta_NumeroContaAndTipo(contaCompleta.getNumeroConta(), DEBITO);
@@ -148,19 +180,19 @@ public class CartaoService {
         cartaoRequest.setCliente(contaCompleta.getCliente());
         cartaoRequest.setTipo(DEBITO);
         cartaoRequest.setStatus(StatusCartao.INATIVO);
-        cartaoRequest.setFaturaAtual(0.0);
+        cartaoRequest.setFaturaAtual(Money.ZERO);
 
         TipoCliente tipoCliente = contaCompleta.getCliente().getTipoCliente();
-        int limiteDiario;
+        BigDecimal limiteDiario;
         switch (tipoCliente) {
             case COMUM:
-                limiteDiario = 1000;
+                limiteDiario = new BigDecimal("1000.00");
                 break;
             case SUPER:
-                limiteDiario = 5000;
+                limiteDiario = new BigDecimal("5000.00");
                 break;
             case PREMIUM:
-                limiteDiario = 10000;
+                limiteDiario = new BigDecimal("10000.00");
                 break;
             default:
                 throw new OperacaoNaoPermitidaException("Tipo de cliente inválido.");
@@ -171,8 +203,10 @@ public class CartaoService {
     }
 
 
-    public Cartao realizarPagamentoDebito(Long id, double valor) {
-        Cartao cartao = buscarCartaoPorId(id);
+    @Transactional
+    public Cartao realizarPagamentoDebito(Long id, BigDecimal valor) {
+        BigDecimal valorPagamento = Money.positive(valor, "Valor do pagamento");
+        Cartao cartao = cartaoParaAtualizacao(id);
 
         if (!cartao.getTipo().equals(TipoCartao.DEBITO)) {
             throw new OperacaoNaoPermitidaException("Cartão não é do tipo débito.");
@@ -181,39 +215,53 @@ public class CartaoService {
         CartaoDebito cartaoDebito = (CartaoDebito) cartao;
         Conta conta = cartaoDebito.getConta();
 
+        if (cartaoDebito.getStatus() != StatusCartao.ATIVO) {
+            throw new OperacaoNaoPermitidaException("Cartão inativo.");
+        }
+
         if (cartaoDebito.getDataUltimoGasto() == null ||
                 !cartaoDebito.getDataUltimoGasto().isEqual(LocalDate.now())) {
-            cartaoDebito.setValorGastoHoje(0.0);
+            cartaoDebito.setValorGastoHoje(Money.ZERO);
             cartaoDebito.setDataUltimoGasto(LocalDate.now());
         }
 
-        double totalGastoHoje = cartaoDebito.getValorGastoHoje();
+        BigDecimal totalGastoHoje = cartaoDebito.getValorGastoHoje();
+        BigDecimal novoGastoHoje = Money.normalize(totalGastoHoje.add(valorPagamento), "Gasto diário");
 
-        if ((totalGastoHoje + valor) > cartaoDebito.getLimiteDiario()) {
+        if (novoGastoHoje.compareTo(cartaoDebito.getLimiteDiario()) > 0) {
             throw new OperacaoNaoPermitidaException("Valor excede o limite diário do cartão.");
         }
 
-        if (conta.getSaldo() < valor) {
+        conta = contaParaAtualizacao(conta.getNumeroConta());
+        if (conta.getSaldo().compareTo(valorPagamento) < 0) {
             throw new SaldoInsuficienteException("Saldo insuficiente.");
         }
 
-        conta.setSaldo(conta.getSaldo() - valor);
-        cartaoDebito.setValorGastoHoje(totalGastoHoje + valor);
+        conta.setSaldo(Money.normalize(conta.getSaldo().subtract(valorPagamento), "Saldo"));
+        cartaoDebito.setValorGastoHoje(novoGastoHoje);
         cartaoDebito.setDataUltimoGasto(LocalDate.now());
 
+        contaRepository.save(conta);
+        contaService.atualizarCategoriaCliente(conta.getCliente());
         return cartaoRepository.save(cartaoDebito);
     }
 
 
-    public CartaoDebito ajustarLimiteDiario(Long id, int novoLimite) {
-        CartaoDebito cartao = (CartaoDebito) buscarCartaoPorId(id);
-        cartao.setLimiteDiario(novoLimite);
+    @Transactional
+    public CartaoDebito ajustarLimiteDiario(Long id, BigDecimal novoLimite) {
+        BigDecimal limite = Money.positive(novoLimite, "Limite diário");
+        CartaoDebito cartao = cartaoDebitoParaAtualizacao(id);
+        if (limite.compareTo(cartao.getValorGastoHoje()) < 0) {
+            throw new DadosInvalidosException("O limite diário não pode ficar abaixo do valor já gasto hoje.");
+        }
+        cartao.setLimiteDiario(limite);
         return cartaoRepository.save(cartao);
     }
  
+    @Transactional
     public Cartao alterarSenha(Long id, int novaSenha) {
         validarSenha(novaSenha);
-        Cartao cartao = buscarCartaoPorId(id);
+        Cartao cartao = cartaoParaAtualizacao(id);
         cartao.setSenha(novaSenha);
         return cartaoRepository.save(cartao);
     }
@@ -273,10 +321,36 @@ public class CartaoService {
         Seguro seguro = new Seguro();
         seguro.setNumeroApolice(gerarNumeroApoliceUnico());
         seguro.setTipo(TiposSeguro.SEGURO_FRAUDE);
-        seguro.setValor(5000.0);
+        seguro.setValor(new BigDecimal("5000.00"));
         seguro.setDataInicio(LocalDate.now().toString());
         seguro.setCartaoCredito(cartaoCredito);
  
         seguroRepository.save(seguro);
+    }
+
+    private Cartao cartaoParaAtualizacao(Long id) {
+        return cartaoRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new CartaoNaoEncontradoException("Cartão não encontrado."));
+    }
+
+    private CartaoCredito cartaoCreditoParaAtualizacao(Long id) {
+        Cartao cartao = cartaoParaAtualizacao(id);
+        if (!(cartao instanceof CartaoCredito credito)) {
+            throw new OperacaoNaoPermitidaException("A operação exige um cartão de crédito.");
+        }
+        return credito;
+    }
+
+    private CartaoDebito cartaoDebitoParaAtualizacao(Long id) {
+        Cartao cartao = cartaoParaAtualizacao(id);
+        if (!(cartao instanceof CartaoDebito debito)) {
+            throw new OperacaoNaoPermitidaException("A operação exige um cartão de débito.");
+        }
+        return debito;
+    }
+
+    private Conta contaParaAtualizacao(Long id) {
+        return contaRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
     }
 }

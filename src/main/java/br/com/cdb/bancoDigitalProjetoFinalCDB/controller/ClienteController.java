@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public class ClienteController {
     private AutorizacaoTitularService autorizacao;
 	
 	@PostMapping
-	public ResponseEntity<ClienteRespostaDTO> criarCliente(@RequestBody ClienteRequestDTO request){
+	public ResponseEntity<ClienteRespostaDTO> criarCliente(@Valid @RequestBody ClienteRequestDTO request){
 		Cliente cliente = new Cliente();
 		copiarDados(request, cliente);
 		return ResponseEntity.ok(ClienteRespostaDTO.de(clienteService.criarCliente(cliente)));
@@ -38,7 +39,7 @@ public class ClienteController {
 	}
 	
 	@PutMapping("/{id}")
-	public ResponseEntity<ClienteRespostaDTO> atualizar(@PathVariable Long id, @RequestBody ClienteRequestDTO request,
+	public ResponseEntity<ClienteRespostaDTO> atualizar(@PathVariable Long id, @Valid @RequestBody ClienteRequestDTO request,
                                                          @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirCliente(id, usuario.getUsername());
         Cliente cliente = new Cliente();

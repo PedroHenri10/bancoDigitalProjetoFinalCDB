@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/transferencias")
@@ -27,7 +28,7 @@ public class TransferenciaController {
 
     @PostMapping
     public ResponseEntity<TransferenciaRespostaDTO> realizarPix(
-            @ModelAttribute TransferenciaRequestDTO request,
+            @Valid @ModelAttribute TransferenciaRequestDTO request,
             @AuthenticationPrincipal UserDetails usuario) {
 
         autorizacao.exigirConta(request.origemId(), usuario.getUsername());

@@ -2,6 +2,7 @@ package br.com.cdb.bancoDigitalProjetoFinalCDB.service;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -96,10 +97,10 @@ public class ClienteService {
                " | Tipo: " + cliente.getTipoCliente();
     }
 
-    public void atualizarCategoriaCliente(Cliente cliente, double saldo) {
-        if (saldo >= 10000) {
+    public void atualizarCategoriaCliente(Cliente cliente, BigDecimal saldo) {
+        if (saldo.compareTo(new BigDecimal("10000.00")) >= 0) {
             cliente.setTipoCliente(TipoCliente.PREMIUM);
-        } else if (saldo >= 5000) {
+        } else if (saldo.compareTo(new BigDecimal("5000.00")) >= 0) {
             cliente.setTipoCliente(TipoCliente.SUPER);
         } else {
             cliente.setTipoCliente(TipoCliente.COMUM);
@@ -136,7 +137,7 @@ public class ClienteService {
         if (numero <= 0) {
             throw new OperacaoNaoPermitidaException("Número inválido.");
         }
-        if (!Pattern.matches("\\d{5}-\\d{3}", cep)) {
+        if (cep == null || !Pattern.matches("\\d{5}-\\d{3}", cep)) {
             throw new OperacaoNaoPermitidaException("CEP inválido. Formato esperado: 00000-000.");
         }
     }

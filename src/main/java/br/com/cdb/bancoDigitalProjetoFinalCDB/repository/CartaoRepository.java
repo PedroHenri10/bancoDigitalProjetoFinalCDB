@@ -3,7 +3,9 @@ package br.com.cdb.bancoDigitalProjetoFinalCDB.repository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Cartao;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Conta;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TipoCartao;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,5 +25,9 @@ public interface CartaoRepository extends JpaRepository<Cartao, Long> {
 
     @Query("SELECT c FROM Cartao c WHERE c.numeroCartao = :id")
     Optional<Cartao> findByIdSimple(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Cartao c WHERE c.numeroCartao = :id")
+    Optional<Cartao> findByIdForUpdate(@Param("id") Long id);
 
 }
