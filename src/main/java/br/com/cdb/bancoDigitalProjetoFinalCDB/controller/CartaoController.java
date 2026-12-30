@@ -1,6 +1,9 @@
 package br.com.cdb.bancoDigitalProjetoFinalCDB.controller;
 
-import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Cartao;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoRespostaDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoSenhaRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.security.AutorizacaoTitularService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.CartaoCredito;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.service.CartaoService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.CartaoDebito;
@@ -8,14 +11,14 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Conta;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/cartoes")
@@ -27,82 +30,122 @@ public class CartaoController {
     @Autowired
     private ContaRepository contaRepository;
 
+    @Autowired
+    private AutorizacaoTitularService autorizacao;
+
     @PostMapping("/credito")
-    public ResponseEntity<CartaoCredito> criarCartaoCredito(@RequestBody CartaoCredito cartao){
-       return ResponseEntity.ok(cartaoService.criarCartaoCredito(cartao));
+    public ResponseEntity<CartaoRespostaDTO> criarCartaoCredito(@RequestBody CartaoRequestDTO request,
+                                                                  @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirConta(request.contaId(), usuario.getUsername());
+        CartaoCredito cartao = new CartaoCredito();
+        cartao.setSenha(request.senha());
+        cartao.setConta(contaPara(request.contaId()));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.criarCartaoCredito(cartao)));
     }
 
     @PostMapping("/credito/{id}/gasto")
-    public ResponseEntity<CartaoCredito> adicionarGasto(@PathVariable Long id, @RequestParam double valor){
-        return ResponseEntity.ok(cartaoService.adicionarGasto(id, valor));
+    public ResponseEntity<CartaoRespostaDTO> adicionarGasto(@PathVariable Long id, @RequestParam double valor,
+                                                             @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.adicionarGasto(id, valor)));
     }
 
     @GetMapping("/credito/{id}/fatura")
-    public ResponseEntity<String> consultarFatura(@PathVariable Long id){
+    public ResponseEntity<String> consultarFatura(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
         return ResponseEntity.ok(cartaoService.consultarFatura(id));
     }
 
     @PostMapping("/credito/{id}/pagar")
-    public ResponseEntity<CartaoCredito> pagarFatura(@PathVariable Long id){
-        return ResponseEntity.ok(cartaoService.realizarPagamentoFatura(id));
+    public ResponseEntity<CartaoRespostaDTO> pagarFatura(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.realizarPagamentoFatura(id)));
     }
 
     @PostMapping("/credito/{id}/fechar")
-    public ResponseEntity<CartaoCredito> fecharFatura(@PathVariable Long id){
-        return ResponseEntity.ok(cartaoService.fecharFaturaComTaxa(id));
+    public ResponseEntity<CartaoRespostaDTO> fecharFatura(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.fecharFaturaComTaxa(id)));
     }
 
     @PutMapping("/credito/{id}/limite")
-    public ResponseEntity<CartaoCredito> ajustarLimiteCredito(@PathVariable Long id, @RequestParam BigDecimal limite){
-        return ResponseEntity.ok(cartaoService.ajustarLimiteCredito(id, limite));
+    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteCredito(@PathVariable Long id, @RequestParam BigDecimal limite,
+                                                                  @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteCredito(id, limite)));
     }
 
     @PostMapping("/debito")
-    public ResponseEntity<CartaoDebito> criarCartaoDebito(@RequestBody CartaoDebito cartao){
-        return ResponseEntity.ok(cartaoService.criarCartaoDebito(cartao));
+    public ResponseEntity<CartaoRespostaDTO> criarCartaoDebito(@RequestBody CartaoRequestDTO request,
+                                                                @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirConta(request.contaId(), usuario.getUsername());
+        CartaoDebito cartao = new CartaoDebito();
+        cartao.setSenha(request.senha());
+        cartao.setConta(contaPara(request.contaId()));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.criarCartaoDebito(cartao)));
     }
 
 
     @PostMapping("/debito/{id}/pagar")
-    public ResponseEntity<Cartao> realizarPagamentoDebito(@PathVariable Long id, @RequestParam double valor){
-        return ResponseEntity.ok(cartaoService.realizarPagamentoDebito(id, valor));
+    public ResponseEntity<CartaoRespostaDTO> realizarPagamentoDebito(@PathVariable Long id, @RequestParam double valor,
+                                                                     @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.realizarPagamentoDebito(id, valor)));
     }
 
     @PutMapping("/debito/{id}/limite-diario")
-    public ResponseEntity<CartaoDebito> ajustarLimiteDiario(@PathVariable Long id, @RequestParam int novoLimite) {
-        return ResponseEntity.ok(cartaoService.ajustarLimiteDiario(id, novoLimite));
+    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteDiario(@PathVariable Long id, @RequestParam int novoLimite,
+                                                                  @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteDiario(id, novoLimite)));
     }
 
     @PutMapping("/{id}/senha")
-    public ResponseEntity<Cartao> alterarSenha(@PathVariable Long id, @RequestParam int novaSenha) {
-        return ResponseEntity.ok(cartaoService.alterarSenha(id, novaSenha));
+    public ResponseEntity<CartaoRespostaDTO> alterarSenha(@PathVariable Long id, @RequestBody CartaoSenhaRequestDTO request,
+                                                           @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.alterarSenha(id, request.novaSenha())));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Cartao> buscarPorId(@PathVariable Long id) {
-        return ResponseEntity.ok(cartaoService.buscarCartaoPorId(id));
+    public ResponseEntity<CartaoRespostaDTO> buscarPorId(@PathVariable Long id,
+                                                          @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.buscarCartaoPorId(id)));
     }
 
     @GetMapping("/cliente/{clienteId}")
-    public ResponseEntity<List<Cartao>> listarPorCliente(@PathVariable Long clienteId) {
-        return ResponseEntity.ok(cartaoService.listarCartoesPorCliente(clienteId));
+    public ResponseEntity<List<CartaoRespostaDTO>> listarPorCliente(@PathVariable Long clienteId,
+                                                                     @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCliente(clienteId, usuario.getUsername());
+        return ResponseEntity.ok(cartaoService.listarCartoesPorCliente(clienteId).stream()
+                .map(CartaoRespostaDTO::de).collect(Collectors.toList()));
     }
     @GetMapping("/conta/{numeroConta}")
-    public ResponseEntity<List<Cartao>> listarPorConta(@PathVariable long numeroConta) {
-        Conta conta = contaRepository.findByNumeroConta(numeroConta)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conta não encontrada"));
-
-        return ResponseEntity.ok(cartaoService.listarCartoesPorConta(conta));
+    public ResponseEntity<List<CartaoRespostaDTO>> listarPorConta(@PathVariable long numeroConta,
+                                                                   @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirConta(numeroConta, usuario.getUsername());
+        return ResponseEntity.ok(cartaoService.listarCartoesPorConta(contaPara(numeroConta)).stream()
+                .map(CartaoRespostaDTO::de).collect(Collectors.toList()));
     }
 
     @PutMapping("/{id}/ativar")
-    public ResponseEntity<Cartao> ativar(@PathVariable Long id) {
-        return ResponseEntity.ok(cartaoService.ativarCartao(id));
+    public ResponseEntity<CartaoRespostaDTO> ativar(@PathVariable Long id,
+                                                     @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ativarCartao(id)));
     }
 
     @PutMapping("/{id}/desativar")
-    public ResponseEntity<Cartao> desativar(@PathVariable Long id) {
-        return ResponseEntity.ok(cartaoService.desativarCartao(id));
+    public ResponseEntity<CartaoRespostaDTO> desativar(@PathVariable Long id,
+                                                        @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCartao(id, usuario.getUsername());
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.desativarCartao(id)));
+    }
+
+    private Conta contaPara(long numeroConta) {
+        return contaRepository.findByNumeroConta(numeroConta)
+                .orElseThrow(() -> new IllegalArgumentException("Conta não encontrada."));
     }
 
 }

@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.security.ClientePasswordEncoder;
 
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Cliente;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TipoCliente;
@@ -23,17 +24,22 @@ public class ClienteService {
     @Autowired
     private ClienteRepository clienteRepository;
 
+    @Autowired
+    private ClientePasswordEncoder passwordEncoder;
+
     public Cliente criarCliente(Cliente cliente) {
         validarNome(cliente.getNome());
         validarCpf(cliente.getCpf());
         validarIdade(cliente.getDataNasc());
         validarEndereco(cliente.getRua(), cliente.getNumero(), cliente.getCep());
+        validarSenha(cliente.getSenha());
 
         if (clienteRepository.existsByCpf(cliente.getCpf())) {
             throw new CpfJaCadastradoException("CPF já cadastrado.");
         }
 
         cliente.setTipoCliente(TipoCliente.COMUM);
+        cliente.setSenha(passwordEncoder.encode(cliente.getSenha()));
         return clienteRepository.save(cliente);
     }
 
@@ -47,6 +53,10 @@ public class ClienteService {
 
         validarNome(atualizado.getNome());
         validarCpf(atualizado.getCpf());
+        if (!cliente.getCpf().equals(atualizado.getCpf())
+                && clienteRepository.existsByCpf(atualizado.getCpf())) {
+            throw new CpfJaCadastradoException("CPF já cadastrado.");
+        }
         validarIdade(atualizado.getDataNasc());
         validarEndereco(atualizado.getRua(), atualizado.getNumero(), atualizado.getCep());
 
@@ -58,7 +68,10 @@ public class ClienteService {
         cliente.setEstado(atualizado.getEstado());
         cliente.setCidade(atualizado.getCidade());
         cliente.setCep(atualizado.getCep());
-        cliente.setSenha(atualizado.getSenha());
+        if (atualizado.getSenha() != null && !atualizado.getSenha().isBlank()) {
+            validarSenha(atualizado.getSenha());
+            cliente.setSenha(passwordEncoder.encode(atualizado.getSenha()));
+        }
 
         return clienteRepository.save(cliente);
     }
@@ -125,6 +138,12 @@ public class ClienteService {
         }
         if (!Pattern.matches("\\d{5}-\\d{3}", cep)) {
             throw new OperacaoNaoPermitidaException("CEP inválido. Formato esperado: 00000-000.");
+        }
+    }
+
+    private void validarSenha(String senha) {
+        if (senha == null || senha.length() < 8) {
+            throw new OperacaoNaoPermitidaException("Senha deve ter pelo menos 8 caracteres.");
         }
     }
 
