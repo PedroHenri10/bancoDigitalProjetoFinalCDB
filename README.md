@@ -64,54 +64,68 @@ Durante o cadastro ou atualização de um cliente, as seguintes validações sã
 
 ## Endpoints REST
 
+Todas as rotas exigem autenticação HTTP Basic, exceto `POST /clientes`. O CPF é o usuário e a senha é a senha cadastrada. Em produção, use HTTPS.
+
 **Clientes**
-- POST    `/clientes`                           → Cadastrar cliente  
-- GET     `/clientes`                           → Listar todos os clientes  
-- GET     `/clientes/{id}`                      → Buscar cliente por ID  
-- GET     `/clientes/nome?nome=Pedro`           → Buscar clientes por nome  
-- PUT     `/clientes/{id}`                      → Atualizar cliente  
-- DELETE  `/clientes/{id}`                      → Remover cliente  
-- GET     `/clientes/{id}/info`                 → Informações básicas  
+- POST `/clientes` — cadastro público; recebe `ClienteRequestDTO`
+- GET `/clientes` — dados do cliente autenticado
+- GET `/clientes/{id}` — buscar o próprio cliente
+- GET `/clientes/buscar?nome=Pedro` — buscar o próprio cliente por nome
+- GET `/clientes/info/{id}` — informações do próprio cliente
+- PUT `/clientes/{id}` — atualizar o próprio cliente
+- DELETE `/clientes/{id}` — remover o próprio cliente
 
 **Contas**
-- POST    `/contas/corrente`                    → Criar conta corrente  
-- POST    `/contas/poupanca`                    → Criar conta poupança  
-- GET     `/contas`                             → Listar contas  
-- GET     `/contas/{id}`                        → Detalhes da conta  
-- PUT     `/contas/{id}/depositar?valor=100`    → Depositar  
-- PUT     `/contas/{id}/sacar?valor=50`         → Sacar  
-- GET     `/contas/{id}/saldo`                  → Consultar saldo  
-- DELETE  `/contas/{id}`                        → Remover conta (saldo = 0)  
-- PUT     `/contas/{id}/taxa-manutencao`        → Aplicar taxa manutenção  
-- PUT     `/contas/{id}/rendimento`             → Aplicar rendimento mensal  
+- POST `/contas/corrente` e POST `/contas/poupanca` — JSON `{"clienteId": 1}`
+- GET `/contas` — listar contas próprias
+- GET `/contas/{id}` — detalhes da própria conta
+- GET `/contas/{id}/saldo` — consultar saldo
+- POST `/contas/{id}/deposito` — JSON `{"valor": 100.00}`
+- POST `/contas/{id}/saque` — JSON `{"valor": 50.00}`
+- DELETE `/contas/{id}` — remover conta sem saldo
+- PUT `/contas/{id}/manutencao` — aplicar taxa mensal
+- PUT `/contas/{id}/rendimentos` — aplicar rendimento mensal
 
 **Transferências**
-- POST    `/transferencias/pix`                 → Transferência PIX  
-- GET     `/transferencias/conta/{id}`          → Transferências da conta  
-- GET     `/transferencias/{id}`                → Transferência por ID  
+- POST `/transferencias?origemId=1&destinoId=2&valor=25.00&descricao=Pix`
+- GET `/transferencias/conta/{contaId}` — histórico de uma conta própria
+- GET `/transferencias/{id}` — transferência em que o cliente é titular de uma das contas
 
 **Cartões**
-- POST    `/cartoes/credito`                    → Criar cartão crédito  
-- POST    `/cartoes/debito`                     → Criar cartão débito  
-- GET     `/cartoes/{id}`                       → Buscar cartão  
-- GET     `/cartoes/cliente/{clienteId}`        → Cartões por cliente  
-- GET     `/cartoes/conta/{contaId}`            → Cartões por conta  
-- PUT     `/cartoes/{id}/ativar`                → Ativar cartão  
-- PUT     `/cartoes/{id}/desativar`             → Desativar cartão  
-- PUT     `/cartoes/{id}/senha`                 → Alterar senha  
-- PUT     `/cartoes/credito/{id}/gasto?valor=100`   → Adicionar gasto  
-- GET     `/cartoes/credito/{id}/fatura`        → Consultar fatura  
-- PUT     `/cartoes/credito/{id}/pagar`         → Pagar fatura  
-- PUT     `/cartoes/credito/{id}/fechar`        → Fechar fatura com taxa  
-- PUT     `/cartoes/credito/{id}/limite?valor=3000` → Ajustar limite crédito  
-- PUT     `/cartoes/debito/{id}/pagamento?valor=50` → Pagar com débito  
-- PUT     `/cartoes/debito/{id}/limite-diario?valor=500` → Ajustar limite diário  
+- POST `/cartoes/credito` e POST `/cartoes/debito` — JSON `{"contaId": 1, "senha": 1234}`
+- GET `/cartoes/{id}`, `/cartoes/cliente/{clienteId}` e `/cartoes/conta/{numeroConta}` — cartões próprios
+- PUT `/cartoes/{id}/ativar` e PUT `/cartoes/{id}/desativar`
+- PUT `/cartoes/{id}/senha` — JSON `{"novaSenha": 4321}`
+- POST `/cartoes/credito/{id}/gasto` — JSON `{"valor": 25.00}`
+- GET `/cartoes/credito/{id}/fatura`
+- POST `/cartoes/credito/{id}/pagar` e POST `/cartoes/credito/{id}/fechar`
+- PUT `/cartoes/credito/{id}/limite` — JSON `{"limite": 1000.00}`
+- POST `/cartoes/debito/{id}/pagar` — JSON `{"valor": 25.00}`
+- PUT `/cartoes/debito/{id}/limite-diario` — JSON `{"novoLimite": 500.00}`
 
 **Seguros**
-- POST    `/seguros/viagem/{idCartao}`          → Contratar seguro viagem    
-- GET     `/seguros/{id}`                       → Buscar seguro por ID  
-- DELETE  `/seguros/{id}`                       → Cancelar seguro (exceto fraude)  
-- GET     `/seguros/cliente/{clienteId}`        → Listar seguros do cliente  
+- POST `/seguros/contratar/viagem/{cartaoId}`
+- GET `/seguros/{id}` e GET `/seguros/cliente/{clienteId}`
+- DELETE `/seguros/{id}/cancelar` — seguro contra fraude não pode ser cancelado
+
+Valores monetários são `BigDecimal`, limitados a duas casas decimais e arredondados com `HALF_UP`. Depósitos, saques, compras e pagamentos precisam ser positivos.
+
+### Erros
+
+Os erros usam o mesmo formato JSON, sem stack trace ou detalhes internos:
+
+```json
+{
+  "timestamp": "2026-12-29T12:00:00Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Dados de entrada inválidos.",
+  "path": "/contas/1/deposito",
+  "fields": {"valor": "deve ser maior ou igual a 0.01"}
+}
+```
+
+As respostas usam `400` para entrada inválida, `401` para falta de autenticação, `403` para titularidade, `404` para recurso inexistente, `405` para método não permitido, `409` para conflito de estado e `422` para saldo insuficiente.
 
 ---
 
@@ -146,34 +160,30 @@ http://localhost:8080
 
 ---
 
-### Configuração do Banco de Dados (MySQL)
+### Banco de dados MySQL
 
-Crie um banco chamado `banco_digital` no MySQL.
+O perfil padrão não contém credenciais. Configure `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` no ambiente antes de iniciar a aplicação. Exemplo PowerShell:
 
-Edite o arquivo `src/main/resources/application.properties`:
-
-```properties
-spring.datasource.url=jdbc:mysql://localhost:8080/banco_digital
-spring.datasource.username=root/ou seu usuário
-spring.datasource.password=SUA_SENHA
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQL8Dialect
-
+```powershell
+$env:DB_URL="jdbc:mysql://localhost:3306/banco_digitalCDB"
+$env:DB_USERNAME="seu_usuario"
+$env:DB_PASSWORD="sua_senha"
 ```
+
+Em banco já existente, faça backup e execute uma vez `src/main/resources/db/manual/convert-money-to-decimal.sql` para converter as colunas monetárias antigas para `DECIMAL(19,2)`. A conversão arredonda valores existentes para centavos. Em banco novo, o Hibernate cria as colunas com a escala definida pelas entidades.
+
+### Demonstração local
+
+O perfil `demo` usa H2 em memória, gera apenas dados fictícios e escuta somente em `127.0.0.1`. Inicie com `mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"`.
+
+- Usuário/CPF: `52998224725`
+- Senha: `Demo@1234`
+- Banco temporário: recriado quando a aplicação reinicia
 ---
 
-📌 Melhorias Futuras
+## Testes
 
-Autenticação com JWT
-
-Testes com JUnit e Mockito
-
-Integração com API externa (CEP, validações, CPF, Câmbio)
-
-Frontend
-
-Dashboard para controle financeiro dos clientes
+Execute `mvnw.cmd test`. Os testes usam o perfil `demo` para verificar persistência e operações monetárias sem depender do MySQL.
 
 
 
