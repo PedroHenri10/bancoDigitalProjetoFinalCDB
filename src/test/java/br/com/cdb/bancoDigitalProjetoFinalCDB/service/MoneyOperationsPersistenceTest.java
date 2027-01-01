@@ -5,6 +5,7 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Conta;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.ContaCorrente;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Transferencia;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.DadosInvalidosException;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.SaldoInsuficienteException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ClienteRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.TransferenciaRepository;
@@ -96,5 +97,30 @@ class MoneyOperationsPersistenceTest {
 
         assertEquals(new BigDecimal("1000.00"),
                 contaRepository.findById(origem.getNumeroConta()).orElseThrow().getSaldo());
+    }
+
+    @Test
+    void failedTransfersLeaveBalancesAndHistoryUnchanged() {
+        int historicoAntes = transferenciaRepository
+                .findByContaOrigem_NumeroContaOrContaDestino_NumeroConta(
+                        origem.getNumeroConta(), origem.getNumeroConta()).size();
+
+        assertThrows(SaldoInsuficienteException.class,
+                () -> transferenciaService.realizarTransferenciaPix(
+                        origem.getNumeroConta(), destino.getNumeroConta(),
+                        new BigDecimal("1000.01"), "saldo insuficiente"));
+        assertThrows(DadosInvalidosException.class,
+                () -> transferenciaService.realizarTransferenciaPix(
+                        origem.getNumeroConta(), destino.getNumeroConta(),
+                        new BigDecimal("-1.00"), "valor negativo"));
+        entityManager.clear();
+
+        assertEquals(new BigDecimal("1000.00"),
+                contaRepository.findById(origem.getNumeroConta()).orElseThrow().getSaldo());
+        assertEquals(new BigDecimal("0.00"),
+                contaRepository.findById(destino.getNumeroConta()).orElseThrow().getSaldo());
+        assertEquals(historicoAntes, transferenciaRepository
+                .findByContaOrigem_NumeroContaOrContaDestino_NumeroConta(
+                        origem.getNumeroConta(), origem.getNumeroConta()).size());
     }
 }
