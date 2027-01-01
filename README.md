@@ -110,6 +110,27 @@ Todas as rotas exigem autenticação HTTP Basic, exceto `POST /clientes`. O CPF 
 
 Valores monetários são `BigDecimal`, limitados a duas casas decimais e arredondados com `HALF_UP`. Depósitos, saques, compras e pagamentos precisam ser positivos.
 
+### CORS para o frontend local
+
+No perfil `demo`, o backend permite por padrão somente `http://localhost:5173` (porta padrão do Vite), sem wildcard. Se usar outra porta, configure a origem exata do dev server antes de iniciar a API; por exemplo, para Angular:
+
+```powershell
+$env:CORS_ALLOWED_ORIGIN="http://localhost:4200"
+```
+
+Nos demais perfis, `CORS_ALLOWED_ORIGIN` é obrigatório; não há uma origem de desenvolvimento permitida por padrão. O valor deve incluir protocolo, host e porta. Para conferir, envie um preflight `OPTIONS` ao backend com `Origin` igual à origem configurada e espere `Access-Control-Allow-Origin` com esse mesmo valor. Uma origem diferente deve ser recusada.
+
+Com a API em execução no perfil `demo`, teste a origem padrão no PowerShell:
+
+```powershell
+curl.exe -i -X OPTIONS "http://localhost:8080/contas" `
+  -H "Origin: http://localhost:5173" `
+  -H "Access-Control-Request-Method: GET" `
+  -H "Access-Control-Request-Headers: authorization"
+```
+
+O preflight deve retornar `200` e `Access-Control-Allow-Origin: http://localhost:5173`. Alterar `Origin` para uma origem não configurada deve retornar `403`.
+
 ### Erros
 
 Os erros usam o mesmo formato JSON, sem stack trace ou detalhes internos:
@@ -183,7 +204,7 @@ O perfil `demo` usa H2 em memória, gera apenas dados fictícios e escuta soment
 
 ## Testes
 
-Execute `mvnw.cmd test`. Os testes usam o perfil `demo` para verificar persistência e operações monetárias sem depender do MySQL.
+Execute `.\mvnw.cmd test` na pasta do projeto. Os testes usam H2 no perfil `demo` e cobrem validação de transferências, saldo insuficiente, pagamento de fatura, cartão inativo, titularidade e preflight CORS.
 
 
 
