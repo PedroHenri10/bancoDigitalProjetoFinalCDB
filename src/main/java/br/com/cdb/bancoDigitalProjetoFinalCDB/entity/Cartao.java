@@ -39,7 +39,8 @@ public class Cartao {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long numeroCartao;
     private int senha;
-    private double faturaAtual;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal faturaAtual = BigDecimal.ZERO.setScale(2);
 
     @Enumerated(EnumType.STRING)
     private StatusCartao status;
@@ -99,7 +100,7 @@ public class Cartao {
         this.conta = conta;
     }
 
-    public double getFaturaAtual(){
+    public BigDecimal getFaturaAtual(){
         return faturaAtual;
     }
     
@@ -111,7 +112,7 @@ public class Cartao {
         this.cliente = cliente;
     }
 
-    public void setFaturaAtual(double faturaAtual){
+    public void setFaturaAtual(BigDecimal faturaAtual){
         this.faturaAtual = faturaAtual;
     }
 
@@ -125,7 +126,7 @@ public class Cartao {
 
     public Cartao() {}
 
-    public Cartao(Long numeroCartao, int senha, StatusCartao status, TipoCartao tipo, Conta conta, Cliente cliente, double faturaAtual) {
+    public Cartao(Long numeroCartao, int senha, StatusCartao status, TipoCartao tipo, Conta conta, Cliente cliente, BigDecimal faturaAtual) {
         this.numeroCartao = numeroCartao;
         this.senha = senha;
         this.status = status;

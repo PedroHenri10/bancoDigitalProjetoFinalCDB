@@ -17,9 +17,12 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 @PrimaryKeyJoinColumn(name = "numero_cartao")
 public class CartaoCredito extends Cartao{
 
+    @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal limiteCredito;
-    private double gastosMensais;
-    private double taxaUtilizacao;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal gastosMensais = BigDecimal.ZERO.setScale(2);
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal taxaUtilizacao = BigDecimal.ZERO.setScale(2);
 
     @OneToOne(mappedBy = "cartaoCredito", cascade = CascadeType.ALL)
     @JsonIgnore
@@ -44,19 +47,19 @@ public class CartaoCredito extends Cartao{
         this.limiteCredito = limiteCredito;
     }
 
-    public double getGastosMensais() {
+    public BigDecimal getGastosMensais() {
         return gastosMensais;
     }
 
-    public void setGastosMensais(double gastosMensais) {
+    public void setGastosMensais(BigDecimal gastosMensais) {
         this.gastosMensais = gastosMensais;
     }
 
-    public double getTaxaUtilizacao() {
+    public BigDecimal getTaxaUtilizacao() {
         return taxaUtilizacao;
     }
 
-    public void setTaxaUtilizacao(double taxaUtilizacao) {
+    public void setTaxaUtilizacao(BigDecimal taxaUtilizacao) {
         this.taxaUtilizacao = taxaUtilizacao;
     }
 
@@ -71,7 +74,7 @@ public class CartaoCredito extends Cartao{
     public CartaoCredito(){
     }
 
-    public CartaoCredito(Long numeroCartao, int senha, StatusCartao status, TipoCartao tipo, Conta conta, Cliente cliente, double faturaAtual, BigDecimal limiteCredito, double gastosMensais, double taxaUtilizacao, TiposSeguro tipoSeguro, Seguro seguro) {
+    public CartaoCredito(Long numeroCartao, int senha, StatusCartao status, TipoCartao tipo, Conta conta, Cliente cliente, BigDecimal faturaAtual, BigDecimal limiteCredito, BigDecimal gastosMensais, BigDecimal taxaUtilizacao, TiposSeguro tipoSeguro, Seguro seguro) {
         super(numeroCartao, senha, status, tipo, conta, cliente, faturaAtual);
         this.limiteCredito = limiteCredito;
         this.gastosMensais = gastosMensais;
