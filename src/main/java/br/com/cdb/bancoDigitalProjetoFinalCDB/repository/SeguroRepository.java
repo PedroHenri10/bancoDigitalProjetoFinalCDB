@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Repository
@@ -19,7 +20,7 @@ public interface SeguroRepository extends JpaRepository<Seguro, Long> {
         Long getId();
         String getNumeroApolice();
         TiposSeguro getTipo();
-        Double getValor();
+        BigDecimal getValor();
         String getDataInicio();
         InfoCartaoCredito getCartaoCredito();
 

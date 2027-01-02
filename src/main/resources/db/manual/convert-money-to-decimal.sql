@@ -1,0 +1,13 @@
+ALTER TABLE conta MODIFY COLUMN saldo DECIMAL(19, 2) NOT NULL;
+ALTER TABLE conta_corrente MODIFY COLUMN taxa_manutencao_mensal DECIMAL(19, 2) NOT NULL;
+ALTER TABLE conta_poupanca MODIFY COLUMN taxa_rendimento_anual DECIMAL(9, 6) NOT NULL;
+ALTER TABLE cartao MODIFY COLUMN fatura_atual DECIMAL(19, 2) NOT NULL;
+ALTER TABLE cartao_credito
+    MODIFY COLUMN limite_credito DECIMAL(19, 2) NOT NULL,
+    MODIFY COLUMN gastos_mensais DECIMAL(19, 2) NOT NULL,
+    MODIFY COLUMN taxa_utilizacao DECIMAL(19, 2) NOT NULL;
+ALTER TABLE cartao_debito
+    MODIFY COLUMN limite_diario DECIMAL(19, 2) NOT NULL,
+    MODIFY COLUMN valor_gasto_hoje DECIMAL(19, 2) NOT NULL;
+ALTER TABLE seguro MODIFY COLUMN valor DECIMAL(19, 2) NOT NULL;
+ALTER TABLE transferencias MODIFY COLUMN valor DECIMAL(19, 2) NOT NULL;

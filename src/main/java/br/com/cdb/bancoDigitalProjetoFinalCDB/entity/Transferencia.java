@@ -15,6 +15,7 @@ public class Transferencia {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal valor;
 
     private LocalDateTime dataHora;

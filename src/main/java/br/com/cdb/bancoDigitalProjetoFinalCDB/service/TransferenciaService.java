@@ -9,6 +9,7 @@ import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.SaldoInsuficienteExcepti
 import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.TransferenciaInvalidaException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.TransferenciaRepository;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.util.Money;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +29,13 @@ public class TransferenciaService {
 
     @Transactional
     public Transferencia realizarTransferenciaPix(Long contaOrigemId, Long contaDestinoId, BigDecimal valor, String descricao) {
-        if (contaOrigemId == null || contaDestinoId == null
-                || valor == null || valor.signum() <= 0 || !Double.isFinite(valor.doubleValue())
-                || valor.doubleValue() <= 0) {
-            throw new TransferenciaInvalidaException("O valor da transferência deve ser positivo e válido.");
+        if (contaOrigemId == null || contaDestinoId == null) {
+            throw new TransferenciaInvalidaException("As contas de origem e destino são obrigatórias.");
         }
         if (Objects.equals(contaOrigemId, contaDestinoId)) {
             throw new TransferenciaInvalidaException("As contas de origem e destino devem ser diferentes.");
         }
+        BigDecimal valorTransferencia = Money.positive(valor, "Valor da transferência");
 
         Long primeiroId = Math.min(contaOrigemId, contaDestinoId);
         Long segundoId = Math.max(contaOrigemId, contaDestinoId);
@@ -46,22 +46,19 @@ public class TransferenciaService {
         Conta origem = primeiraConta.getNumeroConta() == contaOrigemId ? primeiraConta : segundaConta;
         Conta destino = primeiraConta.getNumeroConta() == contaDestinoId ? primeiraConta : segundaConta;
 
-        double valorTransferencia = valor.doubleValue();
-        double novoSaldoDestino = destino.getSaldo() + valorTransferencia;
-        if (!Double.isFinite(novoSaldoDestino)) {
-            throw new TransferenciaInvalidaException("O valor excede o saldo máximo permitido.");
-        }
-        if (origem.getSaldo() < valorTransferencia) {
+        BigDecimal novoSaldoDestino = Money.normalize(destino.getSaldo().add(valorTransferencia), "Saldo de destino");
+        BigDecimal novoSaldoOrigem = Money.normalize(origem.getSaldo().subtract(valorTransferencia), "Saldo de origem");
+        if (origem.getSaldo().compareTo(valorTransferencia) < 0) {
             throw new SaldoInsuficienteException("Saldo insuficiente na conta de origem.");
         }
 
-        origem.setSaldo(origem.getSaldo() - valorTransferencia);
+        origem.setSaldo(novoSaldoOrigem);
         destino.setSaldo(novoSaldoDestino);
 
         contaRepository.save(origem);
         contaRepository.save(destino);
 
-        Transferencia transferencia = new Transferencia(valor, descricao, TipoTransferencia.PIX, origem, destino);
+        Transferencia transferencia = new Transferencia(valorTransferencia, descricao, TipoTransferencia.PIX, origem, destino);
         transferencia.setStatus(StatusTransferencia.CONCLUIDA);
         return transferenciaRepository.save(transferencia);
     }
@@ -72,6 +69,7 @@ public class TransferenciaService {
 
     public Transferencia buscarTransferenciaPorId(Long id) {
         return transferenciaRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Transferência não encontrada."));
+                .orElseThrow(() -> new br.com.cdb.bancoDigitalProjetoFinalCDB.exception.TransferenciaNaoEncontradaException(
+                        "Transferência não encontrada."));
     }
 }

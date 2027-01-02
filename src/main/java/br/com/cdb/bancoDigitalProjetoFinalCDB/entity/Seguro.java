@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TiposSeguro;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "seguro")
@@ -18,7 +19,8 @@ public class Seguro {
     @Enumerated(EnumType.STRING)
     private TiposSeguro tipo;
 
-    private double valor;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal valor = BigDecimal.ZERO.setScale(2);
 
     private String dataInicio;
 
@@ -46,11 +48,11 @@ public class Seguro {
         this.tipo = tipo;
     }
 
-    public double getValor() {
+    public BigDecimal getValor() {
         return valor;
     }
 
-    public void setValor(double valor) {
+    public void setValor(BigDecimal valor) {
         this.valor = valor;
     }
 
@@ -73,7 +75,7 @@ public class Seguro {
     public Seguro() {
     }
 
-    public Seguro(Long id, String numeroApolice, TiposSeguro tipo, double valor, String dataInicio, CartaoCredito cartaoCredito) {
+    public Seguro(Long id, String numeroApolice, TiposSeguro tipo, BigDecimal valor, String dataInicio, CartaoCredito cartaoCredito) {
         this.id = id;
         this.numeroApolice = numeroApolice;
         this.tipo = tipo;

@@ -3,11 +3,15 @@ package br.com.cdb.bancoDigitalProjetoFinalCDB.controller;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoRequestDTO;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoRespostaDTO;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.CartaoSenhaRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.LimiteCreditoRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.LimiteDiarioRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.ValorOperacaoRequestDTO;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.security.AutorizacaoTitularService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.CartaoCredito;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.service.CartaoService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.CartaoDebito;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Conta;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.exception.ContaNaoEncontradaException;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.repository.ContaRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,9 +20,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/cartoes")
@@ -34,7 +38,7 @@ public class CartaoController {
     private AutorizacaoTitularService autorizacao;
 
     @PostMapping("/credito")
-    public ResponseEntity<CartaoRespostaDTO> criarCartaoCredito(@RequestBody CartaoRequestDTO request,
+    public ResponseEntity<CartaoRespostaDTO> criarCartaoCredito(@Valid @RequestBody CartaoRequestDTO request,
                                                                   @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirConta(request.contaId(), usuario.getUsername());
         CartaoCredito cartao = new CartaoCredito();
@@ -44,10 +48,10 @@ public class CartaoController {
     }
 
     @PostMapping("/credito/{id}/gasto")
-    public ResponseEntity<CartaoRespostaDTO> adicionarGasto(@PathVariable Long id, @RequestParam double valor,
+    public ResponseEntity<CartaoRespostaDTO> adicionarGasto(@PathVariable Long id, @Valid @RequestBody ValorOperacaoRequestDTO request,
                                                              @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirCartao(id, usuario.getUsername());
-        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.adicionarGasto(id, valor)));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.adicionarGasto(id, request.valor())));
     }
 
     @GetMapping("/credito/{id}/fatura")
@@ -69,14 +73,14 @@ public class CartaoController {
     }
 
     @PutMapping("/credito/{id}/limite")
-    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteCredito(@PathVariable Long id, @RequestParam BigDecimal limite,
+    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteCredito(@PathVariable Long id, @Valid @RequestBody LimiteCreditoRequestDTO request,
                                                                   @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirCartao(id, usuario.getUsername());
-        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteCredito(id, limite)));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteCredito(id, request.limite())));
     }
 
     @PostMapping("/debito")
-    public ResponseEntity<CartaoRespostaDTO> criarCartaoDebito(@RequestBody CartaoRequestDTO request,
+    public ResponseEntity<CartaoRespostaDTO> criarCartaoDebito(@Valid @RequestBody CartaoRequestDTO request,
                                                                 @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirConta(request.contaId(), usuario.getUsername());
         CartaoDebito cartao = new CartaoDebito();
@@ -87,21 +91,21 @@ public class CartaoController {
 
 
     @PostMapping("/debito/{id}/pagar")
-    public ResponseEntity<CartaoRespostaDTO> realizarPagamentoDebito(@PathVariable Long id, @RequestParam double valor,
+    public ResponseEntity<CartaoRespostaDTO> realizarPagamentoDebito(@PathVariable Long id, @Valid @RequestBody ValorOperacaoRequestDTO request,
                                                                      @AuthenticationPrincipal UserDetails usuario){
         autorizacao.exigirCartao(id, usuario.getUsername());
-        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.realizarPagamentoDebito(id, valor)));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.realizarPagamentoDebito(id, request.valor())));
     }
 
     @PutMapping("/debito/{id}/limite-diario")
-    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteDiario(@PathVariable Long id, @RequestParam int novoLimite,
+    public ResponseEntity<CartaoRespostaDTO> ajustarLimiteDiario(@PathVariable Long id, @Valid @RequestBody LimiteDiarioRequestDTO request,
                                                                   @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirCartao(id, usuario.getUsername());
-        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteDiario(id, novoLimite)));
+        return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.ajustarLimiteDiario(id, request.novoLimite())));
     }
 
     @PutMapping("/{id}/senha")
-    public ResponseEntity<CartaoRespostaDTO> alterarSenha(@PathVariable Long id, @RequestBody CartaoSenhaRequestDTO request,
+    public ResponseEntity<CartaoRespostaDTO> alterarSenha(@PathVariable Long id, @Valid @RequestBody CartaoSenhaRequestDTO request,
                                                            @AuthenticationPrincipal UserDetails usuario) {
         autorizacao.exigirCartao(id, usuario.getUsername());
         return ResponseEntity.ok(CartaoRespostaDTO.de(cartaoService.alterarSenha(id, request.novaSenha())));
@@ -145,7 +149,7 @@ public class CartaoController {
 
     private Conta contaPara(long numeroConta) {
         return contaRepository.findByNumeroConta(numeroConta)
-                .orElseThrow(() -> new IllegalArgumentException("Conta não encontrada."));
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
     }
 
 }

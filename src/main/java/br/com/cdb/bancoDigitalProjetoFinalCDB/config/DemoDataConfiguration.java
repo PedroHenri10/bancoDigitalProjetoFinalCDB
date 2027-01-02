@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 @Configuration
 @Profile("demo")
@@ -40,7 +41,7 @@ public class DemoDataConfiguration {
 
             ContaCorrente conta = new ContaCorrente();
             conta.setCliente(cliente);
-            conta.setSaldo(1000.00);
+            conta.setSaldo(new BigDecimal("1000.00"));
             contaRepository.save(conta);
         };
     }
