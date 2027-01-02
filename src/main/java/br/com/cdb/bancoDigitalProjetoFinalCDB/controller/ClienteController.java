@@ -1,12 +1,19 @@
 package br.com.cdb.bancoDigitalProjetoFinalCDB.controller;
 
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.ClienteRequestDTO;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.dto.ClienteRespostaDTO;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Cliente;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.security.AutorizacaoTitularService;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.service.ClienteService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/clientes")
@@ -14,41 +21,71 @@ public class ClienteController {
 
 	@Autowired
 	private ClienteService clienteService;
+
+    @Autowired
+    private AutorizacaoTitularService autorizacao;
 	
 	@PostMapping
-	public ResponseEntity<Cliente> criarCliente(@RequestBody Cliente cliente){
-		return ResponseEntity.ok(clienteService.criarCliente(cliente));
+	public ResponseEntity<ClienteRespostaDTO> criarCliente(@Valid @RequestBody ClienteRequestDTO request){
+		Cliente cliente = new Cliente();
+		copiarDados(request, cliente);
+		return ResponseEntity.ok(ClienteRespostaDTO.de(clienteService.criarCliente(cliente)));
 	}
 	
 	@GetMapping("/{id}")
-	public ResponseEntity<Cliente> buscarPorId(@PathVariable Long id){
-		return ResponseEntity.ok(clienteService.buscarClientePorId(id));
+	public ResponseEntity<ClienteRespostaDTO> buscarPorId(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCliente(id, usuario.getUsername());
+		return ResponseEntity.ok(ClienteRespostaDTO.de(clienteService.buscarClientePorId(id)));
 	}
 	
 	@PutMapping("/{id}")
-	public ResponseEntity<Cliente> atualizar(@PathVariable Long id, @RequestBody Cliente cliente){
-		return ResponseEntity.ok(clienteService.atualizarCliente(id, cliente));
+	public ResponseEntity<ClienteRespostaDTO> atualizar(@PathVariable Long id, @Valid @RequestBody ClienteRequestDTO request,
+                                                         @AuthenticationPrincipal UserDetails usuario){
+        autorizacao.exigirCliente(id, usuario.getUsername());
+        Cliente cliente = new Cliente();
+        copiarDados(request, cliente);
+		return ResponseEntity.ok(ClienteRespostaDTO.de(clienteService.atualizarCliente(id, cliente)));
 	}
 	
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> remover(@PathVariable Long id) {
+	public ResponseEntity<Void> remover(@PathVariable Long id, @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCliente(id, usuario.getUsername());
         clienteService.removerCliente(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping
-    public ResponseEntity<List<Cliente>> listarTodos() {
-        return ResponseEntity.ok(clienteService.listarTodosClientes());
+    public ResponseEntity<List<ClienteRespostaDTO>> listarTodos(@AuthenticationPrincipal UserDetails usuario) {
+        return ResponseEntity.ok(List.of(ClienteRespostaDTO.de(autorizacao.clienteAutenticado(usuario.getUsername()))));
     }
 
     @GetMapping("/buscar")
-    public ResponseEntity<List<Cliente>> buscarPorNome(@RequestParam String nome) {
-        return ResponseEntity.ok(clienteService.listarClientesPorNome(nome));
+    public ResponseEntity<List<ClienteRespostaDTO>> buscarPorNome(@RequestParam String nome,
+                                                                   @AuthenticationPrincipal UserDetails usuario) {
+        Cliente cliente = autorizacao.clienteAutenticado(usuario.getUsername());
+        if (!cliente.getNome().toLowerCase(Locale.ROOT).contains(nome.toLowerCase(Locale.ROOT))) {
+            return ResponseEntity.ok(List.of());
+        }
+        return ResponseEntity.ok(List.of(ClienteRespostaDTO.de(cliente)));
     }
 
     @GetMapping("/info/{id}")
-    public ResponseEntity<String> informacoes(@PathVariable Long id) {
-        return ResponseEntity.ok(clienteService.obterInformacoesBasicas(id));
+    public ResponseEntity<ClienteRespostaDTO> informacoes(@PathVariable Long id,
+                                                           @AuthenticationPrincipal UserDetails usuario) {
+        autorizacao.exigirCliente(id, usuario.getUsername());
+        return ResponseEntity.ok(ClienteRespostaDTO.de(clienteService.buscarClientePorId(id)));
+    }
+
+    private void copiarDados(ClienteRequestDTO request, Cliente cliente) {
+        cliente.setNome(request.nome());
+        cliente.setCpf(request.cpf());
+        cliente.setDataNasc(request.dataNasc());
+        cliente.setRua(request.rua());
+        cliente.setNumero(request.numero());
+        cliente.setEstado(request.estado());
+        cliente.setCidade(request.cidade());
+        cliente.setCep(request.cep());
+        cliente.setSenha(request.senha());
     }
 }
 

@@ -2,11 +2,13 @@ package br.com.cdb.bancoDigitalProjetoFinalCDB.service;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import br.com.cdb.bancoDigitalProjetoFinalCDB.security.ClientePasswordEncoder;
 
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.Cliente;
 import br.com.cdb.bancoDigitalProjetoFinalCDB.entity.enums.TipoCliente;
@@ -23,17 +25,22 @@ public class ClienteService {
     @Autowired
     private ClienteRepository clienteRepository;
 
+    @Autowired
+    private ClientePasswordEncoder passwordEncoder;
+
     public Cliente criarCliente(Cliente cliente) {
         validarNome(cliente.getNome());
         validarCpf(cliente.getCpf());
         validarIdade(cliente.getDataNasc());
         validarEndereco(cliente.getRua(), cliente.getNumero(), cliente.getCep());
+        validarSenha(cliente.getSenha());
 
         if (clienteRepository.existsByCpf(cliente.getCpf())) {
             throw new CpfJaCadastradoException("CPF já cadastrado.");
         }
 
         cliente.setTipoCliente(TipoCliente.COMUM);
+        cliente.setSenha(passwordEncoder.encode(cliente.getSenha()));
         return clienteRepository.save(cliente);
     }
 
@@ -47,6 +54,10 @@ public class ClienteService {
 
         validarNome(atualizado.getNome());
         validarCpf(atualizado.getCpf());
+        if (!cliente.getCpf().equals(atualizado.getCpf())
+                && clienteRepository.existsByCpf(atualizado.getCpf())) {
+            throw new CpfJaCadastradoException("CPF já cadastrado.");
+        }
         validarIdade(atualizado.getDataNasc());
         validarEndereco(atualizado.getRua(), atualizado.getNumero(), atualizado.getCep());
 
@@ -58,7 +69,10 @@ public class ClienteService {
         cliente.setEstado(atualizado.getEstado());
         cliente.setCidade(atualizado.getCidade());
         cliente.setCep(atualizado.getCep());
-        cliente.setSenha(atualizado.getSenha());
+        if (atualizado.getSenha() != null && !atualizado.getSenha().isBlank()) {
+            validarSenha(atualizado.getSenha());
+            cliente.setSenha(passwordEncoder.encode(atualizado.getSenha()));
+        }
 
         return clienteRepository.save(cliente);
     }
@@ -83,10 +97,10 @@ public class ClienteService {
                " | Tipo: " + cliente.getTipoCliente();
     }
 
-    public void atualizarCategoriaCliente(Cliente cliente, double saldo) {
-        if (saldo >= 10000) {
+    public void atualizarCategoriaCliente(Cliente cliente, BigDecimal saldo) {
+        if (saldo.compareTo(new BigDecimal("10000.00")) >= 0) {
             cliente.setTipoCliente(TipoCliente.PREMIUM);
-        } else if (saldo >= 5000) {
+        } else if (saldo.compareTo(new BigDecimal("5000.00")) >= 0) {
             cliente.setTipoCliente(TipoCliente.SUPER);
         } else {
             cliente.setTipoCliente(TipoCliente.COMUM);
@@ -123,8 +137,14 @@ public class ClienteService {
         if (numero <= 0) {
             throw new OperacaoNaoPermitidaException("Número inválido.");
         }
-        if (!Pattern.matches("\\d{5}-\\d{3}", cep)) {
+        if (cep == null || !Pattern.matches("\\d{5}-\\d{3}", cep)) {
             throw new OperacaoNaoPermitidaException("CEP inválido. Formato esperado: 00000-000.");
+        }
+    }
+
+    private void validarSenha(String senha) {
+        if (senha == null || senha.length() < 8) {
+            throw new OperacaoNaoPermitidaException("Senha deve ter pelo menos 8 caracteres.");
         }
     }
 
