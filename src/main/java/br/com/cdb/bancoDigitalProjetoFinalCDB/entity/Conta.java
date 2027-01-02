@@ -2,6 +2,7 @@ package br.com.cdb.bancoDigitalProjetoFinalCDB.entity;
 
 import jakarta.persistence.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIdentityInfo;
@@ -33,7 +34,8 @@ public class Conta {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private long numeroConta;
-    private double saldo;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal saldo = BigDecimal.ZERO.setScale(2);
 
     @ManyToOne
     @JoinColumn(name = "cliente_id")
@@ -58,11 +60,11 @@ public class Conta {
         this.numeroConta = numeroConta;
     }
 
-    public double getSaldo() {
+    public BigDecimal getSaldo() {
         return saldo;
     }
 
-    public void setSaldo(double saldo) {
+    public void setSaldo(BigDecimal saldo) {
         this.saldo = saldo;
     }
 
@@ -77,7 +79,7 @@ public class Conta {
     public Conta() {
     }
 
-    public Conta(long numeroConta, double saldo, Cliente cliente) {
+    public Conta(long numeroConta, BigDecimal saldo, Cliente cliente) {
         this.numeroConta = numeroConta;
         this.saldo = saldo;
         this.cliente = cliente;
